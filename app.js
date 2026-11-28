@@ -1656,6 +1656,8 @@ function classifyIngredientGroup(nameStr) {
     }
 
     if (/\btomate/.test(s)) return 'tomato_fresh';
+    return null;
+}
 
 function findMatchingPantryItems(ingredientName) {
     const reqName = (ingredientName || '').toLowerCase().trim();
