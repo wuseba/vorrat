@@ -52,6 +52,9 @@ let userTouchedMhd = false;
 let recipeServingsOverride = {};
 let currentProposedPlan = [];
 let wakeLockSentinel = null;
+let expandedRecipeIds = new Set();
+let activeCookFocusRecipeId = null;
+let cookFocusWakeLock = null;
 
 // --- OFFLINE-BARCODE-GEDÄCHTNIS ---
 function loadLocalBarcodeMemory() {
@@ -2796,17 +2799,27 @@ function checkIngredientStock(ing) {
     }
 }
 
+window.toggleRecipeExpand = function(id) {
+    if (expandedRecipeIds.has(id)) {
+        expandedRecipeIds.delete(id);
+    } else {
+        expandedRecipeIds.add(id);
+    }
+    renderRecipes();
+};
+
 function createRecipeCardElement(rec) {
     const scaledIngs = getScaledIngredients(rec);
     const activeServings = recipeServingsOverride[rec.id] || rec.servings || 4;
     const allReady = scaledIngs.length > 0 && scaledIngs.every(i => checkIngredientStock(i).status === 'ok');
+    const isExpanded = expandedRecipeIds.has(rec.id);
     const nut = calculateRecipeNutrition(rec, activeServings);
     const recCat = rec.category || 'Hauptgericht';
     const catBadge = `<span class="badge badge-cat">${recipeCategoryLabels[recCat] || recCat}</span>`;
 
     const tagsHtml = (rec.tags || []).map(t => `<span class="badge badge-tag">${recipeTagLabels[t] || t}</span>`).join(' ');
     const lastCookedText = rec.lastCooked
-        ? `<span class="badge" style="background:#e0e7ff; color:#3730a3;">🗓️ Zuletzt: ${new Date(rec.lastCooked).toLocaleDateString('de-DE')}</span>`
+        ? `<span class="badge" style="background:#e0e7ff; color:#3730a3;">🗓️ ${new Date(rec.lastCooked).toLocaleDateString('de-DE')}</span>`
         : '';
 
     let macroHtml = '';
@@ -2831,7 +2844,7 @@ function createRecipeCardElement(rec) {
     }
 
     const card = document.createElement('div');
-    card.className = `recipe-card ${rec.plannedThisWeek ? 'planned-week' : ''} ${allReady ? 'all-ready' : ''}`;
+    card.className = `recipe-card ${isExpanded ? '' : 'collapsed'} ${rec.plannedThisWeek ? 'planned-week' : ''} ${allReady ? 'all-ready' : ''}`;
 
     let ingHtml = '<ul class="ing-list">';
     scaledIngs.forEach(ing => {
@@ -2860,33 +2873,152 @@ function createRecipeCardElement(rec) {
 
     card.innerHTML = `
         <div class="recipe-header">
-            <div>
-                <h3>${rec.title}</h3>
-                <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
-                    ${catBadge}
-                    ${allReady ? `<span class="badge badge-ready">✅ Alle Zutaten da</span>` : ''}
-                    ${lastCookedText}
-                    ${tagsHtml}
+            <div class="recipe-title-toggle" style="flex:1; min-width:0;" onclick="toggleRecipeExpand('${rec.id}')">
+                <span class="recipe-chevron">▶</span>
+                <div>
+                    <h3 style="margin:0;">${rec.title}</h3>
+                    <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+                        ${catBadge}
+                        ${allReady ? `<span class="badge badge-ready">✅ Alle Zutaten da</span>` : ''}
+                        ${lastCookedText}
+                        ${tagsHtml}
+                    </div>
                 </div>
             </div>
+            <button type="button" class="icon-btn" onclick="openCookFocusMode('${rec.id}')" title="Vollbild-Kochmodus öffnen (Bildschirm bleibt an)">🧑‍🍳</button>
             <button type="button" class="icon-btn ${rec.plannedThisWeek ? 'opened-active' : ''}" onclick="toggleWeekPlan('${rec.id}')" title="Für diese Woche planen">📌</button>
             <button type="button" class="icon-btn" onclick="editRecipe('${rec.id}')" title="Rezept bearbeiten">✏️</button>
             <button type="button" class="icon-btn" onclick="deleteRecipe('${rec.id}')" title="Rezept löschen">🗑️</button>
         </div>
-        <div class="servings-bar">
-            <span>👥 Portionen / Stück:</span>
-            <button type="button" class="serv-btn" onclick="changeRecipeServings('${rec.id}', -0.5)">-</button>
-            <span>${activeServings}</span>
-            <button type="button" class="serv-btn" onclick="changeRecipeServings('${rec.id}', 0.5)">+</button>
+        <div class="recipe-collapsible-body">
+            <div class="servings-bar">
+                <span>👥 Portionen / Stück:</span>
+                <button type="button" class="serv-btn" onclick="changeRecipeServings('${rec.id}', -0.5)">-</button>
+                <span>${activeServings}</span>
+                <button type="button" class="serv-btn" onclick="changeRecipeServings('${rec.id}', 0.5)">+</button>
+            </div>
+            ${macroHtml}
+            ${kidHintHtml}
+            ${ingHtml}
+            ${stepsHtml}
+            <button type="button" class="cook-done-btn" onclick="cookRecipe('${rec.id}')">🍳 Rezept zubereitet – Zutaten vom Vorrat abziehen</button>
         </div>
-        ${macroHtml}
-        ${kidHintHtml}
-        ${ingHtml}
-        ${stepsHtml}
-        <button type="button" class="cook-done-btn" onclick="cookRecipe('${rec.id}')">🍳 Rezept zubereitet – Zutaten vom Vorrat abziehen</button>
     `;
     return card;
 }
+// --- VOLLBILD-KOCHMODUS INKL. AUTOMATISCHEM SCREEN WAKE LOCK ---
+const cookFocusModal = document.getElementById('cookFocusModal');
+const cookFocusBody = document.getElementById('cookFocusBody');
+const cookWakeIndicator = document.getElementById('cookWakeIndicator');
+
+async function enableCookFocusWakeLock() {
+    if (!('wakeLock' in navigator)) {
+        cookWakeIndicator.textContent = '📱 Kochmodus aktiv';
+        return;
+    }
+    try {
+        if (!cookFocusWakeLock) {
+            cookFocusWakeLock = await navigator.wakeLock.request('screen');
+            cookFocusWakeLock.addEventListener('release', () => {
+                cookFocusWakeLock = null;
+            });
+        }
+        cookWakeIndicator.textContent = '🔆 Bildschirm bleibt an';
+    } catch (e) {
+        cookWakeIndicator.textContent = '📱 Kochmodus aktiv';
+    }
+}
+
+async function releaseCookFocusWakeLock() {
+    if (cookFocusWakeLock) {
+        try {
+            await cookFocusWakeLock.release();
+        } catch (e) {}
+        cookFocusWakeLock = null;
+    }
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeCookFocusRecipeId) {
+        enableCookFocusWakeLock();
+    }
+});
+
+function renderCookFocusContent(rec) {
+    const scaledIngs = getScaledIngredients(rec);
+    const activeServings = recipeServingsOverride[rec.id] || rec.servings || 4;
+    const recCat = rec.category || 'Hauptgericht';
+
+    document.getElementById('cookFocusTitle').textContent = rec.title;
+    document.getElementById('cookFocusCatBadge').textContent = recipeCategoryLabels[recCat] || recCat;
+
+    const ingItemsHtml = scaledIngs.map(ing => {
+        const reqText = ing.amount ? `${ing.amount} ${ing.unit} ` : '';
+        const check = checkIngredientStock(ing);
+        return `
+            <div class="cook-ing-item" onclick="this.classList.toggle('checked')">
+                <span><strong>${reqText}${ing.name}</strong></span>
+                <span style="font-size:0.82rem; color:#475569;">${check.icon}</span>
+            </div>
+        `;
+    }).join('');
+
+    const stepLines = (rec.notes || '').split(/\r?\n/).filter(Boolean);
+    const stepsHtml = stepLines.length > 0
+        ? stepLines.map((line, idx) => `<div class="cook-step-item" onclick="this.classList.toggle('done')"><strong>Schritt ${idx + 1}:</strong> ${line.replace(/^\d+[.)]\s*/, '')}</div>`).join('')
+        : '<div style="color:#64748b; font-size:0.92rem;">Keine Zubereitungsschritte hinterlegt.</div>';
+
+    cookFocusBody.innerHTML = `
+        <div class="cook-focus-section">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+                <h3 style="margin:0;">🥕 Zutaten (zum Abhaken tippen)</h3>
+                <div class="servings-bar" style="margin:0;">
+                    <button type="button" class="serv-btn" onclick="changeCookFocusServings('${rec.id}', -0.5)">-</button>
+                    <span><strong>${activeServings} P.</strong></span>
+                    <button type="button" class="serv-btn" onclick="changeCookFocusServings('${rec.id}', 0.5)">+</button>
+                </div>
+            </div>
+            ${ingItemsHtml}
+        </div>
+        <div class="cook-focus-section">
+            <h3>👩‍🍳 Zubereitung (Schritte abhaken)</h3>
+            ${stepsHtml}
+        </div>
+    `;
+}
+
+window.changeCookFocusServings = function(id, delta) {
+    changeRecipeServings(id, delta);
+    const rec = recipes.find(r => r.id === id);
+    if (rec) renderCookFocusContent(rec);
+};
+
+window.openCookFocusMode = async function(id) {
+    const rec = recipes.find(r => r.id === id);
+    if (!rec) return;
+
+    activeCookFocusRecipeId = id;
+    renderCookFocusContent(rec);
+    cookFocusModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    await enableCookFocusWakeLock();
+};
+
+window.closeCookFocusMode = async function() {
+    activeCookFocusRecipeId = null;
+    cookFocusModal.classList.add('hidden');
+    document.body.style.overflow = '';
+    await releaseCookFocusWakeLock();
+};
+
+document.getElementById('closeCookFocusBtn').addEventListener('click', closeCookFocusMode);
+
+document.getElementById('cookFocusDoneBtn').addEventListener('click', async () => {
+    if (!activeCookFocusRecipeId) return;
+    const targetId = activeCookFocusRecipeId;
+    await closeCookFocusMode();
+    await cookRecipe(targetId);
+});
 
 function renderRecipes() {
     const rawRecSearch = recipeSearchInput.value.trim();
