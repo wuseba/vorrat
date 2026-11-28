@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vorrat-live-v2';
+const CACHE_NAME = 'vorrat-live-v3';
 const ASSETS = [
   './',
   './index.html',
