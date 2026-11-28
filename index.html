@@ -450,7 +450,26 @@
         <div id="statsContent"></div>
     </div>
 </div>
+<!-- VOLLBILD-KOCHMODUS OVERLAY -->
+<div id="cookFocusModal" class="cook-focus-overlay hidden">
+    <div class="cook-focus-header">
+        <div style="flex:1; min-width:0;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="cookWakeIndicator" class="cook-wake-pill">🔆 Display bleibt an</span>
+                <span id="cookFocusCatBadge" class="badge badge-cat"></span>
+            </div>
+            <h2 id="cookFocusTitle" style="margin:6px 0 0 0; font-size:1.25rem; line-height:1.25;">Rezepttitel</h2>
+        </div>
+        <button type="button" id="closeCookFocusBtn" class="icon-btn" style="font-size:1.2rem; padding:8px 12px;" title="Kochmodus schließen">✕</button>
+    </div>
 
+    <div id="cookFocusBody" class="cook-focus-body"></div>
+
+    <div class="cook-focus-footer">
+        <button type="button" id="cookFocusDoneBtn" class="cook-done-btn" style="margin:0;">🍳 Rezept zubereitet – Zutaten vom Vorrat abziehen</button>
+    </div>
+</div>
+    
 <script type="module" src="app.js"></script>
 </body>
 </html>
