@@ -1604,12 +1604,15 @@ function classifyIngredientGroup(nameStr) {
     if (s.includes('kondensmilch')) return 'milk_condensed';
     if (s.includes('buttermilch')) return 'milk_butter';
     if (/\b(kuhmilch|vollmilch|frischmilch|h-milch|weidemilch|fettarme milch|milch)\b/.test(s)) return 'milk_cow';
-
+// --- ÖLE (Rapsöl & Sonnenblumenöl zählen als neutrales Pflanzenöl) ---
     if (s.includes('kokosöl') || s.includes('kokosfett')) return 'oil_coconut';
     if (s.includes('olivenöl')) return 'oil_olive';
-    if (s.includes('rapsöl')) return 'oil_rapeseed';
-    if (s.includes('sonnenblumenöl')) return 'oil_sunflower';
     if (s.includes('sesamöl')) return 'oil_sesame';
+    if (s.includes('leinöl')) return 'oil_linseed';
+    if (s.includes('kürbiskernöl')) return 'oil_pumpkin';
+    if (/\b(rapsöl|sonnenblumenöl|pflanzenöl|bratöl|speiseöl|frittieröl|distelöl|maisöl|maisstärkeöl|erdnussöl)\b/.test(s)) {
+        return 'oil_neutral';
+    }
 
     if (s.includes('apfelessig')) return 'vinegar_apple';
     if (s.includes('balsamico')) return 'vinegar_balsamico';
@@ -1638,13 +1641,21 @@ function classifyIngredientGroup(nameStr) {
     if (s.includes('frühlingszwiebel') || s.includes('lauchzwiebel')) return 'onion_spring';
     if (s.includes('rote zwiebel')) return 'onion_red';
     if (/\bzwiebel/.test(s)) return 'onion_regular';
-
-    if (s.includes('passierte tomaten') || s.includes('gehackte tomaten') || s.includes('dosentomaten') || s.includes('geschälte tomaten')) return 'tomato_canned';
+// --- TOMATEN (sauber getrennt nach Tomatenmark, Passiert, Gehackt/Stückig und Frisch) ---
     if (s.includes('tomatenmark')) return 'tomato_paste';
-    if (/\btomate/.test(s)) return 'tomato_fresh';
 
-    return null;
-}
+    if (/\b(passata|passierte\s+tomate\w*|tomate\w*[\s,]+passiert\w*|pürierte\s+tomate\w*|tomate\w*[\s,]+püriert\w*)\b/.test(s)) {
+        return 'tomato_strained';
+    }
+
+    if (
+        /\btomate/.test(s) &&
+        /\b(gehackt\w*|stückig\w*|geschält\w*|gewürfelt\w*|dose\w*|konserve\w*|polpa|mutti|sugo)\b/.test(s)
+    ) {
+        return 'tomato_chopped';
+    }
+
+    if (/\btomate/.test(s)) return 'tomato_fresh';
 
 function findMatchingPantryItems(ingredientName) {
     const reqName = (ingredientName || '').toLowerCase().trim();
