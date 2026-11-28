@@ -3332,13 +3332,79 @@ document.getElementById('shareShoppingBtn').addEventListener('click', async () =
     }
 });
 
-document.getElementById('shoppingForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    const name = document.getElementById('shopName').value.trim();
+const toggleShopFormBtn = document.getElementById('toggleShopFormBtn');
+const shopFormCard = document.getElementById('shopFormCard');
+const shopForm = document.getElementById('shoppingForm');
+const shopFormFeedback = document.getElementById('shopFormFeedback');
+
+function openShopForm() {
+    shopFormCard.classList.remove('hidden');
+    toggleShopFormBtn.classList.add('hidden');
+    shopFormFeedback.style.display = 'none';
+    document.getElementById('shopName').focus();
+}
+
+function closeShopForm() {
+    shopForm.reset();
+    shopFormFeedback.style.display = 'none';
+    shopFormCard.classList.add('hidden');
+    toggleShopFormBtn.classList.remove('hidden');
+}
+
+toggleShopFormBtn.addEventListener('click', openShopForm);
+document.getElementById('closeShopFormBtn').addEventListener('click', closeShopForm);
+
+async function saveShoppingEntry(keepOpenForNext = false) {
+    const nameInput = document.getElementById('shopName');
+    const name = nameInput.value.trim();
+    if (!name) {
+        alert('Bitte einen Artikelnamen eingeben.');
+        nameInput.focus();
+        return;
+    }
+
     const category = normalizeCategoryKey(document.getElementById('shopCategory').value);
     const note = document.getElementById('shopNote').value.trim();
-    e.target.reset();
-    await addDoc(einkaufRef, { name, note, category, location: 'Vorratsschrank', unit: 'Stk.', inCart: false });
+
+    // Prüfen, ob der Artikel schon offen auf der Einkaufsliste steht
+    const existing = shoppingItems.find(s => s.name.trim().toLowerCase() === name.toLowerCase() && !s.inCart);
+    if (existing) {
+        if (note) {
+            const combinedNote = existing.note ? `${existing.note} + ${note}` : note;
+            await updateDoc(doc(db, "haushalte", SECRET_HOUSEHOLD_ID, "einkaufsliste", existing.id), {
+                note: combinedNote
+            });
+        }
+    } else {
+        await addDoc(einkaufRef, {
+            name,
+            note,
+            category,
+            location: 'Vorratsschrank',
+            unit: 'Stk.',
+            inCart: false
+        });
+    }
+
+    if (keepOpenForNext) {
+        shopForm.reset();
+        shopFormFeedback.style.display = 'block';
+        shopFormFeedback.textContent = existing
+            ? `🔄 "${name}" stand schon drauf (Notiz ergänzt) – bereit für den nächsten!`
+            : `✅ "${name}" auf die Liste gesetzt – bereit für den nächsten!`;
+        nameInput.focus();
+    } else {
+        closeShopForm();
+    }
+}
+
+shopForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    await saveShoppingEntry(false);
+});
+
+document.getElementById('saveAndNextShopBtn').addEventListener('click', async function() {
+    await saveShoppingEntry(true);
 });
 
 window.toggleInCart = async function(id) {
