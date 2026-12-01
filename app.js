@@ -3274,33 +3274,46 @@ document.getElementById('exportCsvBtn').addEventListener('click', () => {
     URL.revokeObjectURL(url);
 });
 
-// --- EINKAUFSLISTE: DAUERBRENNER, IM-WAGEN-MODUS & WHATSAPP-EXPORT ---
+// --- EINKAUFSLISTE: DAUERBRENNER, KLAPP-FORMULAR, IM-WAGEN-MODUS & WHATSAPP-EXPORT ---
 function renderStaplesRow() {
     const staplesRow = document.getElementById('staplesRow');
+    if (!staplesRow) return;
+
     const currentYear = String(new Date().getFullYear());
     const yearData = yearlyStats[currentYear] || Object.values(yearlyStats)[0];
-    if (!yearData || !yearData.items) {
-        staplesRow.classList.add('hidden');
-        return;
+    const topMap = new Map();
+
+    if (yearData && yearData.items) {
+        Object.values(yearData.items)
+            .sort((a, b) => b.count - a.count)
+            .forEach(item => {
+                if (item.name) topMap.set(item.name.trim().toLowerCase(), item.name.trim());
+            });
     }
 
-    const topStaples = Object.values(yearData.items)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6);
+    if (topMap.size < 6 && inventory.length > 0) {
+        inventory.forEach(inv => {
+            if (topMap.size < 6 && inv.name) {
+                const key = inv.name.trim().toLowerCase();
+                if (!topMap.has(key)) topMap.set(key, inv.name.trim());
+            }
+        });
+    }
 
-    if (topStaples.length === 0) {
+    const staples = Array.from(topMap.values()).slice(0, 6);
+    if (staples.length === 0) {
         staplesRow.classList.add('hidden');
         return;
     }
 
     staplesRow.classList.remove('hidden');
-    staplesRow.innerHTML = topStaples.map(s => {
-        const safe = s.name.replace(/'/g, "\\'");
-        return `<button type="button" class="chip-btn staple" onclick="quickAddToShopping('${safe}')">+ ${s.name}</button>`;
+    staplesRow.innerHTML = staples.map(name => {
+        const safe = name.replace(/'/g, "\\'");
+        return `<button type="button" class="chip-btn staple" onclick="quickAddToShopping('${safe}')">+ ${name}</button>`;
     }).join('');
 }
 
-document.getElementById('shareShoppingBtn').addEventListener('click', async () => {
+document.getElementById('shareShoppingBtn')?.addEventListener('click', async () => {
     if (shoppingItems.length === 0) {
         alert('Die Einkaufsliste ist aktuell leer!');
         return;
@@ -3336,39 +3349,43 @@ document.getElementById('shareShoppingBtn').addEventListener('click', async () =
 
 const toggleShopFormBtn = document.getElementById('toggleShopFormBtn');
 const shopFormCard = document.getElementById('shopFormCard');
+const closeShopFormBtn = document.getElementById('closeShopFormBtn');
 const shopForm = document.getElementById('shoppingForm');
+const saveAndNextShopBtn = document.getElementById('saveAndNextShopBtn');
 const shopFormFeedback = document.getElementById('shopFormFeedback');
 
 function openShopForm() {
+    if (!shopFormCard) return;
     shopFormCard.classList.remove('hidden');
-    toggleShopFormBtn.classList.add('hidden');
-    shopFormFeedback.style.display = 'none';
-    document.getElementById('shopName').focus();
+    if (toggleShopFormBtn) toggleShopFormBtn.classList.add('hidden');
+    if (shopFormFeedback) shopFormFeedback.style.display = 'none';
+    document.getElementById('shopName')?.focus();
 }
 
 function closeShopForm() {
-    shopForm.reset();
-    shopFormFeedback.style.display = 'none';
-    shopFormCard.classList.add('hidden');
-    toggleShopFormBtn.classList.remove('hidden');
+    if (shopForm) shopForm.reset();
+    if (shopFormFeedback) shopFormFeedback.style.display = 'none';
+    if (shopFormCard) shopFormCard.classList.add('hidden');
+    if (toggleShopFormBtn) toggleShopFormBtn.classList.remove('hidden');
 }
 
-toggleShopFormBtn.addEventListener('click', openShopForm);
-document.getElementById('closeShopFormBtn').addEventListener('click', closeShopForm);
+toggleShopFormBtn?.addEventListener('click', openShopForm);
+closeShopFormBtn?.addEventListener('click', closeShopForm);
 
 async function saveShoppingEntry(keepOpenForNext = false) {
     const nameInput = document.getElementById('shopName');
-    const name = nameInput.value.trim();
+    const name = nameInput ? nameInput.value.trim() : '';
     if (!name) {
         alert('Bitte einen Artikelnamen eingeben.');
-        nameInput.focus();
+        nameInput?.focus();
         return;
     }
 
-    const category = normalizeCategoryKey(document.getElementById('shopCategory').value);
-    const note = document.getElementById('shopNote').value.trim();
+    const catEl = document.getElementById('shopCategory');
+    const noteEl = document.getElementById('shopNote');
+    const category = normalizeCategoryKey(catEl ? catEl.value : 'Sonstiges');
+    const note = noteEl ? noteEl.value.trim() : '';
 
-    // Prüfen, ob der Artikel schon offen auf der Einkaufsliste steht
     const existing = shoppingItems.find(s => s.name.trim().toLowerCase() === name.toLowerCase() && !s.inCart);
     if (existing) {
         if (note) {
@@ -3389,23 +3406,25 @@ async function saveShoppingEntry(keepOpenForNext = false) {
     }
 
     if (keepOpenForNext) {
-        shopForm.reset();
-        shopFormFeedback.style.display = 'block';
-        shopFormFeedback.textContent = existing
-            ? `🔄 "${name}" stand schon drauf (Notiz ergänzt) – bereit für den nächsten!`
-            : `✅ "${name}" auf die Liste gesetzt – bereit für den nächsten!`;
-        nameInput.focus();
+        if (shopForm) shopForm.reset();
+        if (shopFormFeedback) {
+            shopFormFeedback.style.display = 'block';
+            shopFormFeedback.textContent = existing
+                ? `🔄 "${name}" stand schon drauf (Notiz ergänzt) – bereit für den nächsten!`
+                : `✅ "${name}" auf die Liste gesetzt – bereit für den nächsten!`;
+        }
+        nameInput?.focus();
     } else {
         closeShopForm();
     }
 }
 
-shopForm.addEventListener('submit', async function(e) {
+shopForm?.addEventListener('submit', async function(e) {
     e.preventDefault();
     await saveShoppingEntry(false);
 });
 
-document.getElementById('saveAndNextShopBtn').addEventListener('click', async function() {
+saveAndNextShopBtn?.addEventListener('click', async function() {
     await saveShoppingEntry(true);
 });
 
@@ -3463,14 +3482,16 @@ function renderShoppingList() {
     const inCartItems = shoppingItems.filter(i => i.inCart);
     const inCartBanner = document.getElementById('inCartBanner');
 
-    if (inCartItems.length > 0) {
-        inCartBanner.classList.remove('hidden');
-        inCartBanner.innerHTML = `
-            <span style="font-size:0.88rem; color:#14532d;"><strong>🛍️ ${inCartItems.length} Artikel im Wagen</strong></span>
-            <button type="button" class="buy-btn" onclick="moveNextCartItemToPantry()">Nächsten in Vorrat ➔</button>
-        `;
-    } else {
-        inCartBanner.classList.add('hidden');
+    if (inCartBanner) {
+        if (inCartItems.length > 0) {
+            inCartBanner.classList.remove('hidden');
+            inCartBanner.innerHTML = `
+                <span style="font-size:0.88rem; color:#14532d;"><strong>🛍️ ${inCartItems.length} Artikel im Wagen</strong></span>
+                <button type="button" class="buy-btn" onclick="moveNextCartItemToPantry()">Nächsten in Vorrat ➔</button>
+            `;
+        } else {
+            inCartBanner.classList.add('hidden');
+        }
     }
 
     shoppingContainer.innerHTML = '';
