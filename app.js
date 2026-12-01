@@ -1678,7 +1678,7 @@ function findMatchingPantryItems(ingredientName) {
     const reqName = (ingredientName || '').toLowerCase().trim();
     const reqGroup = classifyIngredientGroup(reqName);
     const reqIsConvenience = reqGroup?.startsWith('fix_') || reqGroup?.startsWith('sauce_');
-    const reqTokens = tokenizeIngredient(reqName);
+   const reqTokens = normalizeIngredientTokens(reqName);
 
     const matches = inventory.filter(item => {
         const itemName = (item.name || '').toLowerCase().trim();
