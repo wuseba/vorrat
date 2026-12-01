@@ -1694,20 +1694,7 @@ function findMatchingPantryItems(ingredientName) {
                 return false;
             }
         }
-    const reqTokens = normalizeIngredientTokens(reqName);
 
-    const matches = inventory.filter(item => {
-        const itemName = (item.name || '').toLowerCase().trim();
-        if (!itemName) return false;
-// Fertiggerichte / Fix-Produkte aus "KonservenFertig" nie als rohe Grundzutat matchen
-        const itemCat = normalizeCategoryKey(item.category);
-        if (!reqIsConvenience && itemCat === 'KonservenFertig') {
-            const itemGrp = classifyIngredientGroup(itemName);
-            const allowedCannedGroups = ['tomato_chopped', 'tomato_strained', 'tomato_paste', 'milk_coconut', 'milk_condensed'];
-            if (!allowedCannedGroups.includes(itemGrp)) {
-                return false;
-            }
-        }
         const itemGroup = classifyIngredientGroup(itemName);
         if (reqGroup !== null || itemGroup !== null) {
             return reqGroup !== null && reqGroup === itemGroup;
