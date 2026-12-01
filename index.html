@@ -205,65 +205,68 @@
     <!-- ANSICHT 2: EINKAUFSLISTE -->
     <!-- EINKAUFSLISTE ANSICHT -->
 <!-- EINKAUFSLISTE ANSICHT -->
-<div id="viewEinkauf" class="hidden">
-    <button type="button" id="toggleShopFormBtn" class="add-btn" style="margin-bottom: 12px;">
-        ➕ Artikel auf die Einkaufsliste setzen
-    </button>
+    <div id="viewEinkauf" class="hidden">
+        <button type="button" id="toggleShopFormBtn" class="add-btn" style="margin-bottom: 12px;">
+            ➕ Artikel auf die Einkaufsliste setzen
+        </button>
 
-    <div id="shopFormCard" class="card hidden">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h2 style="margin:0; font-size:1.1rem;">🛒 Artikel hinzufügen</h2>
-            <button type="button" id="closeShopFormBtn" class="icon-btn" title="Eingabe schließen">✕</button>
+        <div id="shopFormCard" class="card hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h2 style="margin:0; font-size:1.1rem;">🛒 Artikel hinzufügen</h2>
+                <button type="button" id="closeShopFormBtn" class="icon-btn" title="Eingabe schließen">✕</button>
+            </div>
+
+            <form id="shoppingForm">
+                <div class="form-row">
+                    <div style="flex:2;">
+                        <label for="shopName">Artikel</label>
+                        <input type="text" id="shopName" list="pantrySuggestions" placeholder="z.B. Hafermilch, Bananen..." required>
+                    </div>
+                    <div style="flex:1;">
+                        <label for="shopCategory">Abteilung</label>
+                        <select id="shopCategory">
+                            <option value="ObstGemuese">🥦 Obst & Gemüse</option>
+                            <option value="Kuehlregal">🧀 Kühlregal & Milch</option>
+                            <option value="FleischFisch">🥩 Fleisch & Fisch</option>
+                            <option value="Tiefkuehl">❄️ Tiefkühl</option>
+                            <option value="BrotBackwaren">🥖 Brot & Backwaren</option>
+                            <option value="NudelnReis">🍝 Nudeln, Reis & Co.</option>
+                            <option value="KonservenFertig">🥫 Konserven & Fix</option>
+                            <option value="BackenZutaten">🧁 Backzutaten & Müsli</option>
+                            <option value="GewuerzeOele">🧂 Gewürze, Öle & Soßen</option>
+                            <option value="Getraenke">🥤 Getränke</option>
+                            <option value="Haushalt">🧻 Haushalt & Drogerie</option>
+                            <option value="Sonstiges" selected>📦 Sonstiges</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div style="flex:1;">
+                        <label for="shopNote">Menge / Notiz (optional)</label>
+                        <input type="text" id="shopNote" placeholder="z.B. 2 Packungen, Bio, für Mittwoch...">
+                    </div>
+                </div>
+
+                <div id="shopFormFeedback" style="display:none; font-size:0.84rem; font-weight:600; margin-bottom:10px; color:var(--success);"></div>
+
+                <div class="form-row" style="margin-bottom:0; gap:8px;">
+                    <button type="submit" class="add-btn" style="flex:1;">✓ Fertig (auf Liste)</button>
+                    <button type="button" id="saveAndNextShopBtn" class="add-btn" style="flex:1; background:var(--success);">➕ & Nächster</button>
+                </div>
+            </form>
         </div>
 
-        <form id="shoppingForm">
-            <div class="form-row">
-                <div style="flex:2;">
-                    <label for="shopName">Artikel</label>
-                    <input type="text" id="shopName" list="pantrySuggestions" placeholder="z.B. Hafermilch, Bananen..." required>
-                </div>
-                <div style="flex:1;">
-                    <label for="shopCategory">Abteilung</label>
-                    <select id="shopCategory">
-                        <option value="ObstGemuese">🥦 Obst & Gemüse</option>
-                        <option value="Kuehlregal">🧀 Kühlregal & Milch</option>
-                        <option value="FleischFisch">🥩 Fleisch & Fisch</option>
-                        <option value="Tiefkuehl">❄️ Tiefkühl</option>
-                        <option value="BrotBackwaren">🥖 Brot & Backwaren</option>
-                        <option value="NudelnReis">🍝 Nudeln, Reis & Co.</option>
-                        <option value="KonservenFertig">🥫 Konserven & Fix</option>
-                        <option value="BackenZutaten">🧁 Backzutaten & Müsli</option>
-                        <option value="GewuerzeOele">🧂 Gewürze, Öle & Soßen</option>
-                        <option value="Getraenke">🥤 Getränke</option>
-                        <option value="Haushalt">🧻 Haushalt & Drogerie</option>
-                        <option value="Sonstiges" selected>📦 Sonstiges</option>
-                    </select>
-                </div>
-            </div>
+        <button type="button" id="shareShoppingBtn" class="add-btn" style="background:#0f766e; margin-bottom:12px;">
+            📤 Einkaufsliste teilen / WhatsApp
+        </button>
 
-            <div class="form-row">
-                <div style="flex:1;">
-                    <label for="shopNote">Menge / Notiz (optional)</label>
-                    <input type="text" id="shopNote" placeholder="z.B. 2 Packungen, Bio, für Mittwoch...">
-                </div>
-            </div>
+        <div id="staplesRow" class="filter-chips hidden" style="margin-bottom:10px;"></div>
 
-            <div id="shopFormFeedback" style="display:none; font-size:0.84rem; font-weight:600; margin-bottom:10px; color:var(--success);"></div>
+        <div id="inCartBanner" class="card hidden" style="padding:10px 14px; background:#f0fdf4; border:1px solid #86efac; display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"></div>
 
-            <div class="form-row" style="margin-bottom:0; gap:8px;">
-                <button type="submit" class="add-btn" style="flex:1;">✓ Fertig (auf Liste)</button>
-                <button type="button" id="saveAndNextShopBtn" class="add-btn" style="flex:1; background:var(--success);">➕ & Nächster</button>
-            </div>
-        </form>
-    </div>
-
-    <!-- Rest des Einkaufs-Tabs (Teilen-Button, Dauerbrenner-Chips, In-Cart-Banner, shoppingList) bleibt unverändert -->
-
-        <div id="staplesRow" class="chip-row hidden" style="margin-bottom:10px;"></div>
-        <div id="inCartBanner" class="cart-banner hidden"></div>
         <div id="shoppingList"></div>
-    </div>
-
+    </div> 
     <!-- ANSICHT 3: REZEPTE, WOCHENPLAN-GENERATOR & VORRATS-AMPEL -->
     <div id="viewRezepte" class="hidden">
         <div id="weekPlanContainer"></div>
