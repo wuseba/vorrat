@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vorrat-live-v5';
+const CACHE_NAME = 'vorrat-live-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // Nur GET-Anfragen cachen (Firebase nutzt POST für Schreibvorgänge)
+    if (event.request.method !== 'GET') return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {
