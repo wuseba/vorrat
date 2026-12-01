@@ -1583,15 +1583,30 @@ function normalizeIngredientTokens(rawStr) {
 
 function classifyIngredientGroup(nameStr) {
     const s = (nameStr || '').toLowerCase().trim();
-// Tütengerichte & Fix-Produkte zuerst abfangen (damit "Fix für Bolognese" nicht mit echten Tomaten/Nudeln verwechselt wird)
-    if (/\b(maggi\s*fix|knorr\s*fix|fix\s*für|tütensuppe|tütengericht|fertiggericht|terrine|instant-nudeln|yum\s*yum)\b/.test(s)) {
+
+    // 1. Tütengerichte, Fix-Produkte & Fertigsoßen ZUERST abfangen (vor Nudeln, Sahne, Tomaten, Fleisch!)
+    const isConvenienceOrSauce =
+        /\b(maggi\s*fix|knorr\s*fix|fix\s*für|tütensuppe|tütengericht|tüte|fertiggericht|terrine|instant-nudeln|yum\s*yum|spaghetteria|nudelpfanne|nudeltopf|pfannengericht)\b/.test(s) ||
+        /\b(soße|sauce|soßenbinder|saucenbinder|bratensoße|rahmsoße|jägersoße|hollandaise|béarnaise|pesto|sugo)\b/.test(s);
+
+    if (isConvenienceOrSauce) {
         if (s.includes('bolognese')) return 'fix_bolognese';
         if (s.includes('chili')) return 'fix_chili';
         if (s.includes('gulasch')) return 'fix_gulasch';
         if (s.includes('lasagne')) return 'fix_lasagne';
         if (s.includes('gratin') || s.includes('auflauf')) return 'fix_gratin';
-        if (s.includes('geschnetzeltes') || s.includes('rahm')) return 'fix_rahm';
-        return 'fix_general';
+        if (s.includes('geschnetzeltes') || s.includes('rahm') || s.includes('sahne')) return 'fix_cream_sauce';
+        if (s.includes('pesto')) return 'sauce_pesto';
+        return 'fix_or_sauce_general';
+    }
+
+    // 2. Echte Nudeln / Pasta (damit trockene Nudeln sauber gruppiert sind)
+    if (/\b(nudeln|spaghetti|penne|fusilli|tagliatelle|farfalle|rigatoni|makkaroni|tortellini|gnocchi|spätzle|bandnudeln|suppennudeln|lasagneplatten)\b/.test(s)) {
+        if (s.includes('lasagneplatten')) return 'pasta_lasagna';
+        if (s.includes('spätzle')) return 'pasta_spaetzle';
+        if (s.includes('gnocchi')) return 'pasta_gnocchi';
+        if (s.includes('tortellini')) return 'pasta_tortellini';
+        return 'pasta_regular';
     }
     if (s.includes('kokosmilch') || s.includes('kokosdrink')) return 'milk_coconut';
     if (s.includes('hafermilch') || s.includes('haferdrink')) return 'milk_oat';
@@ -1664,12 +1679,35 @@ function findMatchingPantryItems(ingredientName) {
     if (!reqName) return [];
 
     const reqGroup = classifyIngredientGroup(reqName);
-    const reqTokens = normalizeIngredientTokens(reqName);
+    const reqIsConvenience = classifyIngredientGroup(reqName)?.startsWith('fix_') || classifyIngredientGroup(reqName)?.startsWith('sauce_');
 
     const matches = inventory.filter(item => {
         const itemName = (item.name || '').toLowerCase().trim();
         if (!itemName) return false;
 
+        // Fertiggerichte / Fix-Produkte aus "KonservenFertig" nie als rohe Grundzutat matchen
+        const itemCat = normalizeCategoryKey(item.category);
+        if (!reqIsConvenience && itemCat === 'KonservenFertig') {
+            const itemGrp = classifyIngredientGroup(itemName);
+            const allowedCannedGroups = ['tomato_chopped', 'tomato_strained', 'tomato_paste', 'milk_coconut', 'milk_condensed'];
+            if (!allowedCannedGroups.includes(itemGrp)) {
+                return false;
+            }
+        }
+    const reqTokens = normalizeIngredientTokens(reqName);
+
+    const matches = inventory.filter(item => {
+        const itemName = (item.name || '').toLowerCase().trim();
+        if (!itemName) return false;
+// Fertiggerichte / Fix-Produkte aus "KonservenFertig" nie als rohe Grundzutat matchen
+        const itemCat = normalizeCategoryKey(item.category);
+        if (!reqIsConvenience && itemCat === 'KonservenFertig') {
+            const itemGrp = classifyIngredientGroup(itemName);
+            const allowedCannedGroups = ['tomato_chopped', 'tomato_strained', 'tomato_paste', 'milk_coconut', 'milk_condensed'];
+            if (!allowedCannedGroups.includes(itemGrp)) {
+                return false;
+            }
+        }
         const itemGroup = classifyIngredientGroup(itemName);
         if (reqGroup !== null || itemGroup !== null) {
             return reqGroup !== null && reqGroup === itemGroup;
