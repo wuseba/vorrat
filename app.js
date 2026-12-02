@@ -722,7 +722,36 @@ filterRecipeCategory.addEventListener('change', renderRecipes);
 groupRecipesBy.addEventListener('change', renderRecipes);
 
 function suggestStorageAndCategory(productName, barcodeTags = '', targetCatId = 'category', targetLocId = 'location', suggestMhd = true) {
-    const res = detectCategoryAndLocation(productName, barcodeTags);
+    const lower = (productName || '').toLowerCase().trim();
+    let res = null;
+
+    // 1. Nüsse & Samen (auch gemahlen, gehackt, blättrig!) -> immer Backzutaten, nie Gewürze
+    if (/\b(mandel\w*|haselnuss\w*|haselnüsse|walnuss\w*|walnüsse|erdnuss\w*|erdnüsse|cashew\w*|pekannuss\w*|pekannüsse|pistazie\w*|pinienkern\w*|sonnenblumenkern\w*|kürbiskern\w*|sesam|leinsamen|chiasamen|kokosraspel\w*)\b/.test(lower)) {
+        res = { category: 'BackenZutaten', location: 'Vorratsschrank', mhdDays: 180, mhdReason: 'Nüsse & Samen' };
+    }
+    // 2. Alles mit "Gewürz", Gewürzmarken (Ankerkraut, Ostmann, Fuchs, Just Spices, Hartkorn)
+    //    oder verarbeitete Gewürzformen (gemahlen, gerebelt, granuliert, getrocknet) -> Gewürze
+    else if (/(gewürz|ankerkraut|ostmann|fuchs|just\s*spices|hartkorn)/.test(lower) ||
+        /\b(gemahlen\w*|gerebelt\w*|granuliert\w*|getrocknet\w*|geschrotet\w*|flocken|pulver)\b/.test(lower)) {
+        res = { category: 'GewuerzeOele', location: 'Vorratsschrank', mhdDays: 365, mhdReason: 'Gewürze & Trockenkräuter' };
+    }
+    // 3. Knoblauch, Zwiebeln & Kartoffeln -> Obst/Gemüse, aber trocken im Vorratsschrank (nicht Kühlschrank!)
+    else if (/\b(knoblauch|zwiebel\w*|schalotte\w*|kartoffel\w*|süßkartoffel\w*)\b/.test(lower) && !lower.includes('frühlings') && !lower.includes('lauch')) {
+        res = { category: 'ObstGemuese', location: 'Vorratsschrank', mhdDays: 21, mhdReason: 'Zwiebeln, Knoblauch & Kartoffeln' };
+    }
+    // 4. Vanilleschote & Vanille -> Backzutaten
+    else if (/\b(vanille\w*)\b/.test(lower)) {
+        res = { category: 'BackenZutaten', location: 'Vorratsschrank', mhdDays: 365, mhdReason: 'Backzutaten & Vanille' };
+    }
+    // 5. Müsli, Haferflocken & Cerealien -> Trockenwaren (NudelnReis)
+    else if (/\b(müsli|granola|cornflakes|haferflocken|porridge|cerealien)\b/.test(lower)) {
+        res = { category: 'NudelnReis', location: 'Vorratsschrank', mhdDays: 180, mhdReason: 'Müsli & Cerealien' };
+    }
+    // Alle übrigen Artikel wie gewohnt über die bestehende Erkennung auflösen
+    else {
+        res = detectCategoryAndLocation(productName, barcodeTags);
+    }
+
     const catEl = document.getElementById(targetCatId);
     const locEl = targetLocId ? document.getElementById(targetLocId) : null;
     if (catEl) catEl.value = res.category;
@@ -1600,7 +1629,35 @@ function classifyIngredientGroup(nameStr) {
         return 'fix_or_sauce_general';
     }
 
-    // 2. Echte Nudeln / Pasta (damit trockene Nudeln sauber gruppiert sind)
+    // 1b. Marmelade, Kompott, Mus, Saft & Eingelegtes abfangen (vor Obst & Gemüse!)
+    if (/(marmelade|konfitüre|gelee|fruchtaufstrich|kompott|apfelmus|apfelmark|fruchtmus|mus\b|püree|sirup|nektar|saft\b|schorle|gewürzgurke|essiggurke|silberzwiebel|röstzwiebel)/.test(s)) {
+        if (s.includes('apfelmus') || s.includes('apfelmark')) return 'spread_applesauce';
+        if (s.includes('kompott')) return 'spread_compote';
+        if (/(marmelade|konfitüre|gelee|fruchtaufstrich)/.test(s)) return 'spread_jam';
+        if (/(saft|nektar|schorle|sirup)/.test(s)) return 'beverage_juice';
+        return 'preserved_jar_other';
+    }
+
+    // 1b-2. Nüsse & Kerne (sortenrein trennen & vor gemahlenen Gewürzen abfangen!)
+    if (/\b(mandel\w*)\b/.test(s)) return 'nut_almond';
+    if (/\b(haselnuss\w*|haselnüsse)\b/.test(s)) return 'nut_hazelnut';
+    if (/\b(walnuss\w*|walnüsse)\b/.test(s)) return 'nut_walnut';
+    if (/\b(cashew\w*)\b/.test(s)) return 'nut_cashew';
+    if (/\b(erdnuss\w*|erdnüsse)\b/.test(s) && !s.includes('butter') && !s.includes('mus') && !s.includes('öl')) {
+        return 'nut_peanut';
+    }
+    if (/\b(pinienkern\w*)\b/.test(s)) return 'nut_pinenut';
+    if (/\b(kokosraspel\w*|kokosflocken)\b/.test(s)) return 'nut_coconut_flakes';
+
+    // 1c. Gewürzmischungen, Gewürzsalze, Marken & getrocknete/gemahlene Gewürze abfangen
+    if (/(ankerkraut|ostmann|fuchs|just\s*spices|hartkorn|gewürzsalz|kräutersalz|knoblauchsalz|pommessalz|pommes\s*salz|bratkartoffelsalz|grillgewürz|gewürzmischung|rub\b)/.test(s)) {
+        return 'spice_blend_seasoned';
+    }
+    if (/\b(gemahlen\w*|gerebelt\w*|granuliert\w*|getrocknet\w*|pulver)\b/.test(s) && !/(mandeln|haselnüsse|walnüsse|nüsse|gelatine|kaffee|kakao|paprika)/.test(s)) {
+        return 'spice_dried_ground';
+    }
+
+    // 2. Echte Nudeln / Pasta
     if (/\b(nudeln|spaghetti|penne|fusilli|tagliatelle|farfalle|rigatoni|makkaroni|tortellini|gnocchi|spätzle|bandnudeln|suppennudeln|lasagneplatten)\b/.test(s)) {
         if (s.includes('lasagneplatten')) return 'pasta_lasagna';
         if (s.includes('spätzle')) return 'pasta_spaetzle';
@@ -1608,55 +1665,240 @@ function classifyIngredientGroup(nameStr) {
         if (s.includes('tortellini')) return 'pasta_tortellini';
         return 'pasta_regular';
     }
-    if (s.includes('kokosmilch') || s.includes('kokosdrink')) return 'milk_coconut';
-    if (s.includes('hafermilch') || s.includes('haferdrink')) return 'milk_oat';
-    if (s.includes('sojamilch') || s.includes('sojadrink')) return 'milk_soy';
-    if (s.includes('mandelmilch') || s.includes('mandeldrink')) return 'milk_almond';
-    if (s.includes('reismilch') || s.includes('reisdrink')) return 'milk_rice';
-    if (s.includes('dinkelmilch') || s.includes('dinkeldrink')) return 'milk_spelt';
-    if (s.includes('erbsenmilch') || s.includes('erbsendrink')) return 'milk_pea';
-    if (s.includes('cashewmilch') || s.includes('cashewdrink')) return 'milk_cashew';
-    if (s.includes('kondensmilch')) return 'milk_condensed';
-    if (s.includes('buttermilch')) return 'milk_butter';
-    if (/\b(kuhmilch|vollmilch|frischmilch|h-milch|weidemilch|fettarme milch|milch)\b/.test(s)) return 'milk_cow';
-// --- ÖLE (Rapsöl & Sonnenblumenöl zählen als neutrales Pflanzenöl) ---
-    if (s.includes('kokosöl') || s.includes('kokosfett')) return 'oil_coconut';
-    if (s.includes('olivenöl')) return 'oil_olive';
-    if (s.includes('sesamöl')) return 'oil_sesame';
-    if (s.includes('leinöl')) return 'oil_linseed';
-    if (s.includes('kürbiskernöl')) return 'oil_pumpkin';
-    if (/\b(rapsöl|sonnenblumenöl|pflanzenöl|bratöl|speiseöl|frittieröl|distelöl|maisöl|maisstärkeöl|erdnussöl)\b/.test(s)) {
+
+    // 3. Milch & Pflanzendrinks
+    if (/\b(hafermilch|haferdrink|sojamilch|sojadrink|mandelmilch|mandeldrink|kokosmilch|kondensmilch|buttermilch)\b/.test(s)) {
+        if (s.includes('kokos')) return 'milk_coconut';
+        if (s.includes('kondens')) return 'milk_condensed';
+        if (s.includes('butter')) return 'milk_buttermilk';
+        return 'milk_plant';
+    }
+    if (/\b(vollmilch|frischmilch|h-milch|fettarme\s*milch|milch)\b/.test(s)) return 'milk_cow';
+
+    // 4. Öle & Essig
+    if (/\b(olivenöl|rapsöl|sonnenblumenöl|kokosöl|sesamöl|leinöl|speiseöl|bratöl|öl)\b/.test(s)) {
+        if (s.includes('oliven')) return 'oil_olive';
+        if (s.includes('kokos')) return 'oil_coconut';
+        if (s.includes('sesam')) return 'oil_sesame';
         return 'oil_neutral';
     }
+    if (/\b(balsamico|apfelessig|weinessig|weißweinessig|rotweinessig|essig)\b/.test(s)) {
+        if (s.includes('balsamico')) return 'vinegar_balsamico';
+        return 'vinegar_regular';
+    }
 
-    if (s.includes('apfelessig')) return 'vinegar_apple';
-    if (s.includes('balsamico')) return 'vinegar_balsamico';
-    if (s.includes('weißweinessig') || s.includes('rotweinessig')) return 'vinegar_wine';
+    // 5. Sahne, Milchprodukte & Käse-Äquivalente
+    if (/\b(saure\s*sahne|schmand|crème\s*fraîche|creme\s*fraiche|crème\s*légère|creme\s*legere)\b/.test(s)) {
+        return 'cream_sour';
+    }
+    if (/\b(quark|frischkäse|mascarpone|ricotta|joghurt)\b/.test(s)) {
+        if (s.includes('quark')) return 'dairy_quark';
+        if (s.includes('frischkäse')) return 'dairy_cream_cheese';
+        if (s.includes('joghurt')) return 'dairy_yogurt';
+        if (s.includes('mascarpone')) return 'dairy_mascarpone';
+        return 'dairy_ricotta';
+    }
+    if (/\b(schlagsahne|kochsahne|sahne|kochcreme|ramacreme)\b/.test(s)) return 'cream_sweet';
 
-    if (s.includes('saure sahne') || s.includes('sauerrahm')) return 'cream_sour';
-    if (!s.includes('kochsalz') && /\bsahne\b/.test(s)) return 'cream_sweet';
+    // Käse nach Küchenfunktion gruppiert
+    if (/\b(parmesan|parmigiano|grana\s*padano|pecorino|hartkäse)\b/.test(s)) {
+        return 'cheese_hard_italian';
+    }
+    if (/\b(gouda|emmentaler|edamer|butterkäse|tilsiter|pizzakäse|gratinkäse|reibekäse|geriebener\s*käse)\b/.test(s)) {
+        return 'cheese_melting';
+    }
+    if (/\b(feta|schafskäse|hirtenkäse|patros)\b/.test(s)) {
+        return 'cheese_brined';
+    }
+    if (/\b(mozzarella|burrata|fior\s*di\s*latte)\b/.test(s)) {
+        return 'cheese_mozzarella';
+    }
 
-    if (s.includes('puderzucker')) return 'sugar_powder';
-    if (s.includes('vanillezucker') || s.includes('vanillinzucker')) return 'sugar_vanilla';
-    if (s.includes('brauner zucker') || s.includes('rohrzucker')) return 'sugar_brown';
-    if (/\bzucker\b/.test(s)) return 'sugar_white';
+    // 6. Zucker, Mehl, Backtriebmittel, Gewürze, Salz, Ei, Reis
+    if (/\b(puderzucker|vanillezucker|vanillinzucker|rohrzucker|brauner\s*zucker|gelierzucker|zucker)\b/.test(s)) {
+        if (s.includes('puder')) return 'sugar_powder';
+        if (s.includes('vanille') || s.includes('vanillin')) return 'sugar_vanilla';
+        if (s.includes('gelier')) return 'sugar_gelling';
+        return 'sugar_regular';
+    }
+    if (/\b(weizenmehl|dinkelmehl|roggenmehl|vollkornmehl|mehl|speisestärke|stärke|maisstärke|kartoffelstärke|mondamin)\b/.test(s)) {
+        if (s.includes('stärke') || s.includes('mondamin')) return 'starch';
+        return 'flour';
+    }
 
-    if (s.includes('paniermehl') || s.includes('semmelbrösel')) return 'breadcrumbs';
-    if (s.includes('dinkelmehl')) return 'flour_spelt';
-    if (s.includes('vollkornmehl')) return 'flour_whole';
-    if (s.includes('kartoffelmehl') || s.includes('maisstärke') || s.includes('speisestärke')) return 'starch';
-    if (/\b(weizenmehl|mehl)\b/.test(s)) return 'flour_wheat';
+    // Backtriebmittel & Geliermittel (strikt nach Wirkungsweise trennen!)
+    if (/\b(trockenhefe|frischhefe|frische\s*hefe|hefe)\b/.test(s) && !s.includes('hefeflocken')) {
+        return 'leavening_yeast';
+    }
+    if (/\b(weinsteinbackpulver|backpulver)\b/.test(s)) {
+        return 'leavening_baking_powder';
+    }
+    if (/\b(kaisernatron|natron)\b/.test(s)) {
+        return 'leavening_baking_soda';
+    }
+    if (/\b(sahnesteif|sahnefest)\b/.test(s)) return 'cream_stiffener';
+    if (/\bagar/.test(s)) return 'gelling_agar';
+    if (/\bgelatine/.test(s)) return 'gelling_gelatin';
 
-    if (s.includes('kräutersalz')) return 'salt_herb';
-    if (/\b(salz|meersalz|jodsalz|steinsalz|speisesalz)\b/.test(s)) return 'salt_regular';
+    // Kakao (Backkakao vs. gezuckerter Trinkkakao trennen!)
+    if (/\b(backkakao|kakaopulver|kakao|trinkschokolade|nesquik|kaba)\b/.test(s)) {
+        if (/\b(trinkschokolade|nesquik|kaba|gezuckert|instant)\b/.test(s)) {
+            return 'cocoa_drink';
+        }
+        return 'cocoa_baking';
+    }
 
-    if (/\b(ei|eier|eigelb|eiweiß)\b/.test(s)) return 'egg';
-    if (/\b(reis|basmati|jasminreis|risotto|wildreis|langkornreis|milchreis)\b/.test(s)) return 'rice';
+    // Gewürze & Kräuter
+    if (/\b(schwarzer\s*pfeffer|weißer\s*pfeffer|bunter\s*pfeffer|pfefferkörner|pfeffer)\b/.test(s) && !s.includes('cayenne')) {
+        return 'spice_pepper';
+    }
+    if (/\b(cayennepfeffer|chilipulver|chiliflocken|chili)\b/.test(s)) {
+        return 'spice_chili';
+    }
+    if (/\b(paprikapulver|edelsüß|rosenscharf)\b/.test(s)) {
+        if (s.includes('geräuchert') || s.includes('pimenton') || s.includes('pimentón')) return 'spice_paprika_smoked';
+        if (s.includes('rosenscharf') || s.includes('scharf')) return 'spice_paprika_hot';
+        return 'spice_paprika_sweet';
+    }
+    if (/\b(italienische\s*kräuter|kräuter\s*der\s*provence|oregano|basilikum|thymian|rosmarin|majoran)\b/.test(s)) {
+        return 'herbs_mediterranean';
+    }
+    if (/\bpetersilie/.test(s)) return 'herb_parsley';
+    if (/\bschnittlauch/.test(s)) return 'herb_chives';
+    if (/\bdill/.test(s)) return 'herb_dill';
+    if (/\bkoriander/.test(s)) return 'herb_coriander';
 
-    if (s.includes('frühlingszwiebel') || s.includes('lauchzwiebel')) return 'onion_spring';
-    if (s.includes('rote zwiebel')) return 'onion_red';
-    if (/\bzwiebel/.test(s)) return 'onion_regular';
-// --- TOMATEN (sauber getrennt nach Tomatenmark, Passiert, Gehackt/Stückig und Frisch) ---
+    // Obst & Gemüse (sortenrein vs. austauschbar)
+    if (/\b(paprika|spitzpaprika|snackpaprika|gemüsepaprika|paprikamix)\b/.test(s)) {
+        return 'veg_bell_pepper';
+    }
+    if (/\b(peperoni|jalapeño|jalapeno|habanero)\b/.test(s)) {
+        return 'veg_chili_fresh';
+    }
+    if (/\bzucchini/.test(s)) return 'veg_zucchini';
+    if (/\b(salatgurke|schlangengurke|minigurke|gurke)\b/.test(s) && !s.includes('gewürzgurke') && !s.includes('essiggurke')) {
+        return 'veg_cucumber';
+    }
+    if (/\b(hokkaido|butternut|muskatkürbis|kürbis)\b/.test(s)) return 'veg_pumpkin';
+
+    if (/\bsüßkartoffel/.test(s)) return 'veg_sweet_potato';
+    if (/\b(kartoffel\w*|drillinge)\b/.test(s)) return 'veg_potato';
+
+    if (/\b(weißkohl|spitzkohl|wirsing)\b/.test(s)) return 'veg_cabbage_white';
+    if (/\brotkohl/.test(s)) return 'veg_cabbage_red';
+    if (/\bbrokkoli/.test(s)) return 'veg_broccoli';
+    if (/\bblumenkohl/.test(s)) return 'veg_cauliflower';
+
+    if (/\b(champignon\w*|kräuterseitling\w*|austernpilz\w*|pfifferling\w*|steinpilz\w*|mischpilze|pilze)\b/.test(s)) {
+        return 'veg_mushrooms';
+    }
+    if (/\b(karotte\w*|möhre\w*|wurzel\w*|suppengrün)\b/.test(s)) {
+        return 'veg_carrot';
+    }
+
+    // Obst (strikt gegen Apfelmus/Saft abgegrenzt durch exakte Wortgrenzen)
+    if (/\b(apfel|äpfel|elstar|boskoop|braeburn|gala|jonagold|pink\s*lady)\b/.test(s)) {
+        return 'fruit_apple';
+    }
+    if (/\b(birne|birnen|conference|williams)\b/.test(s)) return 'fruit_pear';
+    if (/\b(banane|bananen)\b/.test(s)) return 'fruit_banana';
+    if (/\b(zitrone\w*|limette\w*)\b/.test(s)) return 'fruit_citrus_sour';
+    if (/\b(orange\w*|mandarine\w*|clementine\w*)\b/.test(s)) return 'fruit_orange';
+    if (/\b(heidelbeere\w*|blaubeere\w*)\b/.test(s)) return 'fruit_blueberry';
+    if (/\b(erdbeere\w*|himbeere\w*|brombeere\w*|beerenmix|beeren)\b/.test(s)) return 'fruit_berries';
+
+    // Fleisch, Hackfleisch, Aufschnitt & Fisch
+    if (/\b(hackfleisch|rinderhack|schweinehack|halb\s*und\s*halb|gemischtes\s*hack|hähnchenhack|putenhack|geflügelhack|sojahack|veganes\s*hack|hack)\b/.test(s)) {
+        if (/\b(vegan|soja|pflanzlich|erbsen)\b/.test(s)) return 'meat_minced_vegan';
+        if (/\b(hähnchen|pute|geflügel)\b/.test(s)) return 'meat_minced_poultry';
+        return 'meat_minced_red';
+    }
+    if (/\b(schinkenwürfel|speckwürfel|bacon|frühstücksspeck|bauchspeck|katenschinken|speck|pancetta)\b/.test(s)) {
+        return 'meat_bacon_cubes';
+    }
+    if (/\b(kochschinken|hinterschinken|aufschnitt|wurstaufschnitt)\b/.test(s)) {
+        return 'meat_ham_cooked';
+    }
+    if (/\bsalami\b/.test(s)) return 'meat_salami';
+    if (/\b(bratwurst|bratwürstchen|rostbratwurst|nürnberger)\b/.test(s)) return 'meat_sausage_bratwurst';
+    if (/\b(wiener|frankfurter|bockwurst|würstchen)\b/.test(s)) return 'meat_sausage_boiled';
+
+    if (/\b(hähnchenschenkel|hähnchenkeule\w*|hähnchenflügel|drumsticks|putenkeule\w*|putenoberkeule\w*)\b/.test(s)) {
+        return 'meat_poultry_dark';
+    }
+    if (/\b(hähnchenbrust\w*|hähncheninnenfilet\w*|hähnchenfilet\w*|hähnchengeschnetzeltes|putenbrust\w*|putenschnitzel|putenfilet\w*|putengeschnetzeltes|geflügelgeschnetzeltes|hähnchen)\b/.test(s)) {
+        return 'meat_poultry_breast';
+    }
+    if (/\b(schweinefilet|schweinelende|schweineschnitzel|schweinegeschnetzeltes|schweinesteak|kotelett)\b/.test(s)) {
+        return 'meat_pork_lean';
+    }
+    if (/\b(rindergulasch|gulasch|schmorbraten|rinderbraten|suppenfleisch|tafelspitz)\b/.test(s)) {
+        return 'meat_beef_stew';
+    }
+    if (/\b(rindersteak|rumpsteak|entrecôte|entrecote|rinderfilet|hüftsteak|flanksteak)\b/.test(s)) {
+        return 'meat_beef_steak';
+    }
+
+    if (/\b(räucherlachs|graved\s*lachs|stremellachs)\b/.test(s)) {
+        return 'fish_salmon_smoked';
+    }
+    if (/\b(lachsfilet|lachs|forellenfilet|forelle)\b/.test(s)) {
+        return 'fish_salmon';
+    }
+    if (/\b(seelachs|kabeljau|dorsch|pangasius|zander|rotbarsch|scholle|fischfilet)\b/.test(s)) {
+        return 'fish_white';
+    }
+    if (/\b(thunfisch)\b/.test(s)) {
+        return 'fish_tuna';
+    }
+    if (/\b(garnele\w*|scampi|krabben|shrimps|riesengarnele\w*)\b/.test(s)) {
+        return 'seafood_shrimp';
+    }
+
+    if (/\b(meersalz|jodsalz|steinsalz|salz)\b/.test(s)) return 'salt';
+    if (/\b(eier|ei|eigelb|eiweiß)\b/.test(s)) return 'egg';
+    if (/\b(basmatireis|jasminreis|milchreis|risottoreis|vollkornreis|langkornreis|reis)\b/.test(s)) {
+        if (s.includes('milchreis')) return 'rice_pudding';
+        if (s.includes('risotto')) return 'rice_risotto';
+        return 'rice_regular';
+    }
+
+    // 7. Brühen & Fonds (nach Geschmacksrichtung getrennt, Form egal: Würfel/Pulver/Glas)
+    if (/\b(gemüsebrühe|gemüsefond|gekörnte\s*brühe|brühwürfel|brühe)\b/.test(s)) {
+        return 'broth_vegetable';
+    }
+    if (/\b(hühnerbrühe|hühnerfond|geflügelbrühe|geflügelfond)\b/.test(s)) {
+        return 'broth_chicken';
+    }
+    if (/\b(rinderbrühe|rinderfond|fleischbrühe|kalbsfond)\b/.test(s)) {
+        return 'broth_beef';
+    }
+
+    // 8. Hülsenfrüchte (sauber nach Sorte getrennt)
+    if (/\bkidneybohne/.test(s)) return 'legume_kidney_beans';
+    if (/\b(weiße\s*bohne|cannellini|riesenbohne)/.test(s)) return 'legume_white_beans';
+    if (/\b(schwarze\s*bohne)/.test(s)) return 'legume_black_beans';
+    if (/\bkichererbse/.test(s)) return 'legume_chickpeas';
+    if (/\b(rote\s*linse|gelbe\s*linse)/.test(s)) return 'legume_lentils_red';
+    if (/\b(tellerlinse|berglinse|belugalinse|linse)/.test(s)) return 'legume_lentils_brown';
+
+    // 9. Paniermehl & Blattsalate
+    if (/\b(semmelbrösel|paniermehl|panko)\b/.test(s)) return 'breadcrumbs';
+    if (/\b(eisbergsalat|kopfsalat|römersalat|feldsalat|rucola|blattsalat|pflücksalat|salat)\b/.test(s)) {
+        if (s.includes('kartoffelsalat') || s.includes('nudelsalat') || s.includes('fleischsalat')) {
+            return 'prepared_salad';
+        }
+        return 'salad_greens';
+    }
+
+    // 10. Zwiebeln & Knoblauch
+    if (/\b(frühlingszwiebel\w*|lauchlauch|lauchzwiebel\w*|schalotte\w*|knoblauch\w*|zwiebel\w*)\b/.test(s)) {
+        if (s.includes('knoblauch')) return 'garlic';
+        if (s.includes('frühlings') || s.includes('lauch')) return 'onion_spring';
+        return 'onion';
+    }
+
+    // 11. Tomaten (sauber getrennt nach Tomatenmark, Passiert, Gehackt/Stückig und Frisch)
     if (s.includes('tomatenmark')) return 'tomato_paste';
 
     if (/\b(passata|passierte\s+tomate\w*|tomate\w*[\s,]+passiert\w*|pürierte\s+tomate\w*|tomate\w*[\s,]+püriert\w*)\b/.test(s)) {
@@ -1665,15 +1907,15 @@ function classifyIngredientGroup(nameStr) {
 
     if (
         /\btomate/.test(s) &&
-        /\b(gehackt\w*|stückig\w*|geschält\w*|gewürfelt\w*|dose\w*|konserve\w*|polpa|mutti|sugo)\b/.test(s)
+        /\b(gehackt\w*|stückig\w*|geschält\w*|gewürfelt\w*|dose\w*|konserve\w*|polpa|mutti)\b/.test(s)
     ) {
         return 'tomato_chopped';
     }
 
     if (/\btomate/.test(s)) return 'tomato_fresh';
+
     return null;
 }
-
 function findMatchingPantryItems(ingredientName) {
     const reqName = (ingredientName || '').toLowerCase().trim();
     const reqGroup = classifyIngredientGroup(reqName);
