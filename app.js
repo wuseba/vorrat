@@ -2644,28 +2644,33 @@ async function extractRecipeTextWithGeminiVision(file) {
 
     const base64Image = await resizeImageForVision(file);
 
-    const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{
-                    parts: [
-                        { text: RECIPE_IMPORT_PROMPT },
-                        { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
-                    ]
-                }],
-                generationConfig: { temperature: 0.1 }
-            })
-        }
-    );
+const cleanKey = apiKey.trim().replace(/^["']|["']$/g, '');
+
+const response = await fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': cleanKey
+        },
+        body: JSON.stringify({
+            contents: [{
+                parts: [
+                    { text: RECIPE_IMPORT_PROMPT },
+                    { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
+                ]
+            }],
+            generationConfig: { temperature: 0.1 }
+        })
+    }
+);
 
     if (!response.ok) {
-        if (response.status === 400 || response.status === 403) {
-            localStorage.removeItem('gemini_api_key');
-            throw new Error('Ungültiger API-Key – beim nächsten Versuch bitte neu eingeben.');
-        }
+       if (response.status === 400 || response.status === 401 || response.status === 403) {
+    localStorage.removeItem('gemini_api_key');
+    throw new Error('API-Key ungültig oder abgewiesen (401) – bitte beim nächsten Versuch neu eingeben.');
+}
         throw new Error(`Vision-API Fehler (${response.status})`);
     }
 
