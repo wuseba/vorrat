@@ -2644,46 +2644,63 @@ async function extractRecipeTextWithGeminiVision(file) {
 
     const base64Image = await resizeImageForVision(file);
     const cleanKey = apiKey.trim().replace(/^["']|["']$/g, '');
-    const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
+   const modelsToTry = [
+        'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite-preview',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite'
+    ];
     let data = null;
-    let lastError = null;
+    const errors = [];
 
     for (const modelName of modelsToTry) {
-        const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': cleanKey
-                },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [
-                            { text: RECIPE_IMPORT_PROMPT },
-                            { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
-                        ]
-                    }],
-                    generationConfig: { temperature: 0.1 }
-                })
-            }
-        );
+        // Bis zu 2 Versuche pro Modell bei temporärer 503-Überlastung
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': cleanKey
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [
+                                { text: RECIPE_IMPORT_PROMPT },
+                                { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
+                            ]
+                        }],
+                        generationConfig: { temperature: 0.1 }
+                    })
+                }
+            );
 
-        if (response.ok) {
-            data = await response.json();
+            if (response.ok) {
+                data = await response.json();
+                break;
+            }
+
+            if (response.status === 400 || response.status === 401 || response.status === 403) {
+                localStorage.removeItem('gemini_api_key');
+                throw new Error('API-Key ungültig oder abgewiesen – bitte beim nächsten Versuch neu eingeben.');
+            }
+
+            // Bei 503 (Server überlastet) kurz 1,5 Sek. warten und erneut versuchen
+            if (response.status === 503 && attempt < 2) {
+                await new Promise(r => setTimeout(r, 1500));
+                continue;
+            }
+
+            errors.push(`${modelName} (${response.status})`);
             break;
         }
-
-        if (response.status === 400 || response.status === 401 || response.status === 403) {
-            localStorage.removeItem('gemini_api_key');
-            throw new Error('API-Key ungültig oder abgewiesen – bitte beim nächsten Versuch neu eingeben.');
-        }
-
-        const errBody = await response.text().catch(() => '');
-        lastError = new Error(`Vision-API Fehler (${response.status}) bei ${modelName}: ${errBody}`);
+        if (data) break;
     }
 
-    if (!data) throw lastError || new Error('Kein Vision-Modell erreichbar.');
+    if (!data) {
+        throw new Error(`Alle Vision-Modelle aktuell ausgelastet oder nicht verfügbar: ${errors.join(', ')}`);
+    }
 
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Keine Antwort von Gemini Vision erhalten.');
