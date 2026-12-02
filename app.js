@@ -2777,13 +2777,20 @@ ocrFileInput.addEventListener('change', async (e) => {
     ocrFeedback.style.color = 'var(--primary)';
     ocrFeedback.textContent = '⏳ Lese Rezepttext vom Foto aus (ca. 5–8 Sekunden)...';
 
-    try {
-        const processedCanvas = await preprocessImageForOcr(file);
-        const result = await Tesseract.recognize(processedCanvas, 'deu');
-        parseRecipeTextIntoForm(result.data.text || '', 'Foto');
+   try {
+        ocrFeedback.style.color = '';
+        ocrFeedback.textContent = '⏳ Lese Rezeptfoto intelligent aus (ca. 3 Sek.)...';
+        const extractedText = await extractRecipeTextWithGeminiVision(file);
+        if (extractedText) {
+            parseRecipeTextIntoForm(extractedText, 'Foto');
+            ocrFeedback.textContent = '✅ Rezeptfoto erfolgreich ausgelesen!';
+        } else {
+            ocrFeedback.textContent = '⚠️ Abgebrochen (kein API-Key eingegeben).';
+        }
     } catch (err) {
+        console.error('Gemini Vision Fotoimport Fehler:', err);
         ocrFeedback.style.color = 'var(--danger)';
-        ocrFeedback.textContent = '❌ Texterkennung fehlgeschlagen. Tipp: Mache einen Screenshot und nutze „PDF oder Screenshot importieren“.';
+        ocrFeedback.textContent = `❌ Fotoimport fehlgeschlagen: ${err.message}`;
     }
     ocrFileInput.value = '';
 });
