@@ -2643,49 +2643,52 @@ async function extractRecipeTextWithGeminiVision(file) {
     }
 
     const base64Image = await resizeImageForVision(file);
+    const cleanKey = apiKey.trim().replace(/^["']|["']$/g, '');
+    const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
+    let data = null;
+    let lastError = null;
 
-const cleanKey = apiKey.trim().replace(/^["']|["']$/g, '');
-const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
-let data = null;
-let lastError = null;
+    for (const modelName of modelsToTry) {
+        const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': cleanKey
+                },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: RECIPE_IMPORT_PROMPT },
+                            { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
+                        ]
+                    }],
+                    generationConfig: { temperature: 0.1 }
+                })
+            }
+        );
 
-for (const modelName of modelsToTry) {
-    const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
-        {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': cleanKey
-            },
-            body: JSON.stringify({
-                contents: [{
-                    parts: [
-                        { text: RECIPE_IMPORT_PROMPT },
-                        { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
-                    ]
-                }],
-                generationConfig: { temperature: 0.1 }
-            })
+        if (response.ok) {
+            data = await response.json();
+            break;
         }
-    );
 
-    if (response.ok) {
-        data = await response.json();
-        break;
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+            localStorage.removeItem('gemini_api_key');
+            throw new Error('API-Key ungültig oder abgewiesen – bitte beim nächsten Versuch neu eingeben.');
+        }
+
+        const errBody = await response.text().catch(() => '');
+        lastError = new Error(`Vision-API Fehler (${response.status}) bei ${modelName}: ${errBody}`);
     }
 
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-        localStorage.removeItem('gemini_api_key');
-        throw new Error('API-Key ungültig oder abgewiesen – bitte beim nächsten Versuch neu eingeben.');
-    }
+    if (!data) throw lastError || new Error('Kein Vision-Modell erreichbar.');
 
-    const errBody = await response.text().catch(() => '');
-    lastError = new Error(`Vision-API Fehler (${response.status}) bei ${modelName}: ${errBody}`);
-}
-
-if (!data) throw lastError || new Error('Kein Vision-Modell erreichbar.');
-    
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Keine Antwort von Gemini Vision erhalten.');
+    return text.trim();
+}    
     async function preprocessImageForOcr(file) {
     return new Promise((resolve) => {
         const img = new Image();
