@@ -2584,7 +2584,96 @@ async function extractTextFromPdfFile(file) {
 
     return fullText.trim();
 }
+const RECIPE_IMPORT_PROMPT = `Extrahiere das Rezept aus dem Bild/Text (auch wenn das Foto um 90° oder 180° gedreht aufgenommen wurde) und formatiere es exakt nach folgender Vorlage. Gib keinen einleitenden oder abschließenden Text aus, sondern ausschließlich das formatierte Rezept:
 
+[Rezepttitel]
+Für [Anzahl] Portionen
+**Kategorie:** [Genau eine passende Kategorie wählen: 🥗 Vorspeise & Beilage | 🍽️ Hauptgericht | 🍰 Dessert & Süßes | 🥖 Brot & Gebäck | 🥤 Getränke]
+**Tags:** [Passende Tags kommagetrennt wählen: 👶 Kindgerecht, 🌱 Vegan, 🥦 Vegetarisch, 💪 Proteinreich, 🌾 Low-Carb, ⚡ Schnell, 🥗 Salate & Bowls, 🍝 Pasta & Nudelgerichte, 🌮 Fingerfood & Snacks, 🐟 Fisch & Meeresfrüchte]
+
+Zutaten:
+[Menge] [Einheit] [Zutat]
+
+[Zubereitungsschritt 1 als ausformulierter Absatz ohne vorangestellte Zahl]
+[Zubereitungsschritt 2 als ausformulierter Absatz ohne vorangestellte Zahl]
+
+Regeln:
+- PORTIONEN & TABELLEN (z. B. HelloFresh): Wenn mehrere Portionsspalten (z. B. 2P | 3P | 4P) abgebildet sind, wähle bevorzugt die Spalte "3P" und schreibe oben "Für 3 Portionen".
+- ZUTATEN-FORMAT: Schreibe Mengenangaben immer in der Form "Zahl Einheit Zutat" (z. B. "600 g Frische Tortellini", "2 Stk. Knoblauchzehe", "0.5 TL Salz"). Entferne Herkunftsländer (z. B. "DE | SN | MA"), Allergencodes (z. B. "7)", "8)", "10)") und Sternchen (*). Übernimm auch "Basiszutaten aus Deiner Küche" (wie Öl, Salz, Pfeffer) als eigene Zeilen am Ende (z. B. "1 EL Öl", "1 Prise Salz", "1 Prise Pfeffer").
+- SCHRITTE-RASTER: Wenn die Zubereitung auf einer Rezeptkarte in nummerierten Kacheln (1 bis 6) angeordnet ist, sortiere sie strikt aufsteigend nach den gedruckten Schrittnummern (1, 2, 3, 4, 5, 6) – nicht nach Bildspalten! Verbinde jeweils die fette Zwischenüberschrift mit dem dazugehörigen Text (z. B. "Zu Beginn: Erhitze reichlich Wasser..."), aber stelle KEINE Zahl (wie "1.") und KEINE Überschrift "Zubereitung:" davor.
+- BALLAST IGNORIEREN: Ignoriere Nährwerttabellen, Fußnoten und Rabatt-Codes komplett.
+- Ergänze fehlende Zubereitungsschritte sinnvollerweise, falls auf dem Foto nur Stichpunkte stehen.`;
+
+function resizeImageForVision(file, maxDim = 1600) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                let { width, height } = img;
+                if (width > maxDim || height > maxDim) {
+                    if (width > height) {
+                        height = Math.round((height * maxDim) / width);
+                        width = maxDim;
+                    } else {
+                        width = Math.round((width * maxDim) / height);
+                        height = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
+            };
+            img.onerror = reject;
+            img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+async function extractRecipeTextWithGeminiVision(file) {
+    let apiKey = localStorage.getItem('gemini_api_key');
+    if (!apiKey) {
+        apiKey = prompt('Bitte einmalig deinen kostenlosen Google AI Studio API-Key (AIzaSy...) eingeben:');
+        if (!apiKey || !apiKey.trim()) return null;
+        localStorage.setItem('gemini_api_key', apiKey.trim());
+    }
+
+    const base64Image = await resizeImageForVision(file);
+
+    const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{
+                    parts: [
+                        { text: RECIPE_IMPORT_PROMPT },
+                        { inline_data: { mime_type: 'image/jpeg', data: base64Image } }
+                    ]
+                }],
+                generationConfig: { temperature: 0.1 }
+            })
+        }
+    );
+
+    if (!response.ok) {
+        if (response.status === 400 || response.status === 403) {
+            localStorage.removeItem('gemini_api_key');
+            throw new Error('Ungültiger API-Key – beim nächsten Versuch bitte neu eingeben.');
+        }
+        throw new Error(`Vision-API Fehler (${response.status})`);
+    }
+
+    const data = await response.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Keine Antwort von Gemini Vision erhalten.');
+    return text.trim();
+}
 async function preprocessImageForOcr(file) {
     return new Promise((resolve) => {
         const img = new Image();
@@ -2631,10 +2720,14 @@ pdfImgFileInput.addEventListener('change', async (e) => {
                 ocrFeedback.textContent = '⚠️ Dieses PDF enthält nur ein eingescanntes Bild ohne Textebene. Mach davon kurz einen Screenshot und wähle ihn hier aus!';
             }
         } else {
-            ocrFeedback.textContent = '⏳ Optimiere Screenshot & lese Rezepttext aus (ca. 5 Sek.)...';
-            const processedCanvas = await preprocessImageForOcr(file);
-            const result = await Tesseract.recognize(processedCanvas, 'deu');
-            parseRecipeTextIntoForm(result.data.text || '', 'Screenshot');
+            ocrFeedback.textContent = '⏳ Lese Rezeptkarte intelligent aus (ca. 3 Sek.)...';
+            const extractedText = await extractRecipeTextWithGeminiVision(file);
+            if (extractedText) {
+                parseRecipeTextIntoForm(extractedText, 'Foto (KI)');
+                ocrFeedback.textContent = '✅ Rezeptkarte erfolgreich ausgelesen!';
+            } else {
+                ocrFeedback.textContent = '⚠️ Abgebrochen (kein API-Key eingegeben).';
+            }
         }
     } catch (err) {
         ocrFeedback.style.color = 'var(--danger)';
